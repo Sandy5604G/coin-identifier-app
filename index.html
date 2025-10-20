@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Indian Coin Detector</title>
+    <style>
+        body { font-family: Arial; margin: 40px; background: #f5f5f5; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .demo-notice { background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 5px; margin: 20px 0; }
+        form { margin: 20px 0; }
+        input[type="file"] { padding: 10px; margin: 10px 0; }
+        button { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; }
+        .panel { margin: 20px 0; padding: 15px; background: #f8f9fa; border-radius: 5px; }
+        .hidden { display: none; }
+        img { max-width: 100%; height: auto; }
+        .detection-item { background: #e8f5e8; padding: 10px; margin: 5px 0; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🇮🇳 Indian Coin Detector</h1>
+        
+        {% if not model_available %}
+        <div class="demo-notice">
+            <strong>Demo Mode:</strong> Currently running with simulated detection. 
+            Add <code>best.pt</code> file and install ultralytics for real YOLO detection.
+        </div>
+        {% else %}
+        <div class="demo-notice" style="background: #d4edda; border-color: #c3e6cb;">
+            <strong>Ready for Real Detection:</strong> Model file found! Install ultralytics package.
+        </div>
+        {% endif %}
+
+        <form id="upload-form">
+            <input type="file" id="image" name="image" accept="image/*" required />
+            <button type="submit">Detect Coins</button>
+        </form>
+
+        <div id="preview" class="panel">
+            <h3>Image Preview</h3>
+            <img id="preview-img" alt="preview" />
+        </div>
+
+        <div id="result" class="panel hidden">
+            <h3>Detection Results</h3>
+            <img id="annotated-img" alt="annotated result" />
+            <div id="detections"></div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('upload-form');
+        const resultPanel = document.getElementById('result');
+        
+        // Image preview
+        document.getElementById('image').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                document.getElementById('preview-img').src = URL.createObjectURL(file);
+            }
+        });
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const file = document.getElementById('image').files[0];
+            if (!file) return;
+
+            const button = form.querySelector('button');
+            button.disabled = true;
+            button.textContent = 'Processing...';
+
+            try {
+                const formData = new FormData();
+                formData.append('image', file);
+
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+
+                if (data.ok) {
+                    // Show annotated image
+                    document.getElementById('annotated-img').src = data.annotated_image_url + '?t=' + Date.now();
+                    
+                    // Show detections
+                    const detectionsDiv = document.getElementById('detections');
+                    if (data.detections && data.detections.length > 0) {
+                        let html = '<h4>Detected Coins:</h4>';
+                        data.detections.forEach((det, i) => {
+                            html += `<div class="detection-item">
+                                <strong>${i+1}. ${det.label}</strong><br>
+                                Confidence: ${(det.confidence * 100).toFixed(1)}%
+                            </div>`;
+                        });
+                        detectionsDiv.innerHTML = html;
+                    } else {
+                        detectionsDiv.innerHTML = '<p>No coins detected.</p>';
+                    }
+                    
+                    resultPanel.classList.remove('hidden');
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Connection error: ' + error.message);
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Detect Coins';
+            }
+        });
+    </script>
+</body>
+</html>
